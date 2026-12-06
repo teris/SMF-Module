@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import shutil
 
 CERTBOT = Path("/etc/letsencrypt")
 ACME_STORES = (Path("/root/.acme.sh"), Path("/usr/local/ispconfig/.acme.sh"))
@@ -37,7 +38,8 @@ def standard_paths(path, source):
         renewal = store / "renewal" / (lineage + ".conf")
         for folder in (store, store / "live", store / "archive", store / "renewal", live, archive):
             private_source(folder, True)
-        private_source(renewal)
+        if renewal.exists() or renewal.is_symlink():
+            private_source(renewal)
         for link in live.glob("*.pem"):
             # Relative links remain functional with the same layout in the archive.
             if not link.is_symlink() or Path(os.readlink(link)).is_absolute() or link.resolve().parent != archive.resolve():
@@ -45,7 +47,7 @@ def standard_paths(path, source):
         if not path.is_symlink():
             raise ArchiveBlocked("Certbot-Zertifikat ist kein Standard-Link.")
         private_source(path.resolve())
-        return store, [live, archive, renewal], lineage
+        return store, [live, archive] + ([renewal] if renewal.exists() else []), lineage
     if source == "acme.sh" and path.parent.parent in ACME_STORES:
         store = path.parent.parent
         name = lineage.removesuffix("_ecc")
@@ -59,12 +61,19 @@ def standard_paths(path, source):
     raise ArchiveBlocked("Dieser Zertifikatstyp wird nicht archiviert.")
 
 
+def identity(path, source):
+    try:
+        if not path.is_file() or path.stat().st_size > 128_000:
+            return None
+        return hashlib.sha256(source.encode() + b"\0" + os.fsencode(path) + b"\0" + path.read_bytes()).hexdigest()
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def key(path, source):
     try:
         standard_paths(path, source)
-        if path.stat().st_size > 128_000:
-            return None
-        return hashlib.sha256(source.encode() + b"\0" + os.fsencode(path) + b"\0" + path.read_bytes()).hexdigest()
+        return identity(path, source)
     except (OSError, ValueError, RuntimeError):
         return None
 
@@ -119,19 +128,42 @@ def lock(store, source):
         os.close(fd)
 
 
+def verify(path, source, paths, lineage, expected, is_expired):
+    require_no_references(paths)
+    if source == "acme.sh":
+        settings = (path.parent / (lineage.removesuffix("_ecc") + ".conf")).read_text(errors="replace")
+        deployed = re.findall(r"^Le_(?:Real\w+Path|ReloadCmd|DeployHook)=(.*)$", settings, re.M)
+        if any(value.strip().strip("'\"") for value in deployed):
+            raise ArchiveBlocked("acme.sh hat ein Deployment oder einen Reload-Befehl hinterlegt.")
+    if key(path, source) != expected or not is_expired(path):
+        raise ArchiveBlocked("Zertifikat ist gültig, wurde geändert oder konnte nicht erneut geprüft werden.")
+
+
+def review(path, source, expected, is_expired):
+    try:
+        store, paths, lineage = standard_paths(path, source)
+    except FileNotFoundError as error:
+        raise ArchiveBlocked("Zur Zertifikatsablage fehlt " + str(error.filename)) from error
+    with lock(store, source):
+        verify(path, source, paths, lineage, expected, is_expired)
+
+
+def purge(path, source, expected, job, is_expired):
+    if not shutil.rmtree.avoids_symlink_attacks:
+        raise ArchiveBlocked("Sicheres Löschen ist auf diesem System nicht verfügbar.")
+    destination = archive(path, source, expected, job, is_expired)
+    try:
+        shutil.rmtree(destination)
+    except OSError as error:
+        raise ArchiveBlocked("Aus der aktiven Ablage entfernt, Archiv konnte nicht vollständig gelöscht werden: " + destination) from error
+
+
 def archive(path, source, expected, job, is_expired):
     store, paths, lineage = standard_paths(path, source)
     if not re.fullmatch(r"[a-f0-9]{24}", job):
         raise ArchiveBlocked("Ungültige Auftragskennung.")
     with lock(store, source):
-        require_no_references(paths)
-        if source == "acme.sh":
-            settings = (path.parent / (lineage.removesuffix("_ecc") + ".conf")).read_text(errors="replace")
-            deployed = re.findall(r"^Le_(?:Real\w+Path|ReloadCmd|DeployHook)=(.*)$", settings, re.M)
-            if any(value.strip().strip("'\"") for value in deployed):
-                raise ArchiveBlocked("acme.sh hat ein Deployment oder einen Reload-Befehl hinterlegt.")
-        if key(path, source) != expected or not is_expired(path):
-            raise ArchiveBlocked("Zertifikat ist gültig, wurde geändert oder konnte nicht erneut geprüft werden.")
+        verify(path, source, paths, lineage, expected, is_expired)
         root = store / ".smf-archive"
         root.mkdir(mode=0o700, exist_ok=True)
         private_source(root, True)

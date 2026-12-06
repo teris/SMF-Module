@@ -20,7 +20,7 @@ final class CertificatesModule extends ModuleBase
     public function handleAjaxRequest($action, $data): array
     {
         ResourceAccess::requireLegacyModule($this->module_key);
-        if (!in_array($action, ['archive', 'renew', 'dry-run'], true)) {
+        if (!in_array($action, ['check', 'archive', 'delete', 'renew', 'dry-run'], true)) {
             return ['success' => false, 'error' => 'Unbekannte Zertifikatsaktion.'];
         }
         ResourceAccess::requireLegacyModule('monitor');
@@ -28,7 +28,8 @@ final class CertificatesModule extends ModuleBase
         session_write_close();
         $job = FrameworkServices::monitorJobs()->queue([
             'id' => $data['host'] ?? null, 'kind' => 'certificates', 'operation' => $action,
-            'target' => $data['target'] ?? null, 'confirmed' => $data['confirmed'] ?? null
+            'target' => $data['target'] ?? null, 'confirmed' => $data['confirmed'] ?? null,
+            'confirmation_name' => $data['confirmation_name'] ?? null
         ]);
         return ['success' => true, 'data' => $job];
     }

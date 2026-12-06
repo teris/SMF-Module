@@ -471,6 +471,8 @@ def certificates():
             continue
         cert = public_certificate(path, name, source)
         if cert:
+            if cert["days"] < 0 and source in {"Certbot", "acme.sh"} and (check_key := certificate_archive.identity(path, source)):
+                cert["check_key"] = check_key
             if cert["days"] < 0 and (archive_key := certificate_archive.key(path, source)):
                 cert["archive_key"] = archive_key
             items.append(cert)
@@ -483,7 +485,9 @@ def certificates():
         summary += f" · {missing} Dateien nicht lesbar"
     return result("critical" if expired else "warning" if soon or missing else "ok" if items else "absent",
                   summary, certificates=items, manageable=[], archive_candidates=[item["archive_key"] for item in items if "archive_key" in item],
-                  inventory_version=4)
+                  check_candidates=[item["check_key"] for item in items if "check_key" in item],
+                  delete_candidates=[item["archive_key"] for item in items if "archive_key" in item],
+                  inventory_version=5)
 
 
 def enabled_checks():
@@ -517,8 +521,9 @@ def process_certificate_archive():
         identifier = job["id"]
         archive_key = job["target"]
         expiry = job["expires"]
+        action = job.get("action", "archive")
         if (not re.fullmatch(r"[a-f0-9]{24}", identifier) or not re.fullmatch(r"[a-f0-9]{64}", archive_key)
-                or type(expiry) is not int or not time.time() < expiry <= time.time() + 180):
+                or action not in {"check", "archive", "delete"} or type(expiry) is not int or not time.time() < expiry <= time.time() + 180):
             return
         if target.is_file() and json.loads(target.read_text()).get("id") == identifier:
             return
@@ -526,12 +531,21 @@ def process_certificate_archive():
         return
     response = {"id": identifier, "status": "failed", "detail": "Abgelaufenes Zertifikat wurde nicht mehr gefunden."}
     for path, name, source in certificate_paths():
-        if certificate_archive.key(path, source) != archive_key:
+        if source not in {"Certbot", "acme.sh"} or certificate_archive.identity(path, source) != archive_key:
             continue
+        def is_expired(candidate):
+            record = public_certificate(candidate, name, source)
+            return record is not None and record["days"] < 0
         try:
-            destination = certificate_archive.archive(path, source, archive_key, identifier, lambda candidate:
-                (record := public_certificate(candidate, name, source)) is not None and record["days"] < 0)
-            response.update(status="succeeded", detail="Archiviert unter " + destination)
+            if action == "check":
+                certificate_archive.review(path, source, archive_key, is_expired)
+                response.update(status="succeeded", detail="Abgelaufen. In den geprüften Dienstkonfigurationen wurden keine Verweise gefunden.")
+            elif action == "delete":
+                certificate_archive.purge(path, source, archive_key, identifier, is_expired)
+                response.update(status="succeeded", detail="Zertifikat endgültig gelöscht.")
+            else:
+                destination = certificate_archive.archive(path, source, archive_key, identifier, is_expired)
+                response.update(status="succeeded", detail="Archiviert unter " + destination)
         except certificate_archive.ArchiveBlocked as error:
             response["detail"] = str(error)
         except (OSError, RuntimeError):

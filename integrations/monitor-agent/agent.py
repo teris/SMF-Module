@@ -500,14 +500,14 @@ class Agent:
                       f"{len(items)} Zertifikate · {expired} abgelaufen · {soon} laufen bald ab",
                       certificates=items, manageable=[item["id"] for item in items if item["id"] in allowed])
 
-    def archive_certificate(self, identifier, target):
+    def archive_certificate(self, identifier, target, action="archive"):
         directory = Path("/run/framework-monitor-agent")
         request = directory / "archive-request.json"
         temporary = directory / ".archive-next"
         reply = Path("/run/framework-monitor-probes/archive-result.json")
         deadline = time.monotonic() + 105
         try:
-            temporary.write_text(json.dumps({"id": identifier, "target": target, "expires": int(time.time()) + 100}))
+            temporary.write_text(json.dumps({"id": identifier, "target": target, "action": action, "expires": int(time.time()) + 100}))
             temporary.replace(request)
             while time.monotonic() < deadline:
                 try:
@@ -574,11 +574,11 @@ class Agent:
             return completed
         if kind == "agent" and action == "upgrade":
             return self.request_upgrade(operation_id, target)
-        if kind == "certificates" and action == "archive":
+        if kind == "certificates" and action in {"check", "archive", "delete"}:
             inventory = self.host_inventory("certificates") or {}
-            allowed = inventory.get("metrics", {}).get("archive_candidates", [])
+            allowed = inventory.get("metrics", {}).get(action + "_candidates", [])
             if self.config.get("inspect_certificates") and re.fullmatch(r"[a-f0-9]{64}", target) and target in allowed:
-                return self.archive_certificate(operation_id, target)
+                return self.archive_certificate(operation_id, target, action)
             return completed
         try:
             if (kind == "docker" and action in ("start", "stop", "restart") and

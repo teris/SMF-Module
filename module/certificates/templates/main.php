@@ -28,31 +28,23 @@ if (!defined('FRAMEWORK_LOADED')) {
     <a class="btn btn-sm btn-outline-secondary" href="api/certificates.php?download=cleanup" download>Bereinigungswerkzeug herunterladen</a>
     <p class="mt-2 mb-0">Bestand auf dem Server anzeigen <code>sudo python3 smf-certificate-cleanup.py list</code></p>
 </details>
-<dialog id="cert-cleanup-dialog" aria-labelledby="cert-cleanup-title">
-    <form method="dialog">
-        <h2 id="cert-cleanup-title">Zertifikat auf dem Server bereinigen</h2>
-        <p id="cert-cleanup-target"></p>
-        <p id="cert-cleanup-valid" hidden>Verwende diese Befehle für ein gültiges Zertifikat erst, wenn du geprüft hast, dass es nicht benötigt wird.</p>
-        <p><a href="api/certificates.php?download=cleanup" download>Bereinigungswerkzeug herunterladen</a> und auf den angegebenen Server kopieren.</p>
-        <dl class="small">
-            <dt>Vorab prüfen</dt><dd><code class="text-break" id="cert-cleanup-check"></code></dd>
-            <dt>Aus dem aktiven Speicher entfernen und archivieren</dt><dd><code class="text-break" id="cert-cleanup-archive"></code></dd>
-            <dt>Endgültig löschen</dt><dd><code class="text-break" id="cert-cleanup-delete"></code></dd>
-        </dl>
-        <p>Beim endgültigen Löschen fragt das Werkzeug zur Bestätigung nach dem Zertifikatsnamen.</p>
-        <button class="btn btn-outline-secondary" autofocus>Schließen</button>
-    </form>
-</dialog>
 <p id="cert-feedback" class="dashboard-subtle-link" role="status">Zertifikate werden geladen.</p>
 <div id="cert-sections" class="cert-sections" hidden></div>
-<dialog id="cert-archive-confirm">
+<dialog id="cert-archive-confirm" aria-labelledby="cert-cleanup-title">
     <form method="dialog">
-        <h2>Abgelaufenes Zertifikat archivieren</h2>
+        <h2 id="cert-cleanup-title">Zertifikat über den Agenten bereinigen</h2>
         <p id="cert-archive-target"></p>
-        <p>Der Agent prüft bekannte Konfigurationsverweise. Bei Erfolg legt er das Zertifikat und seine Erneuerungskonfiguration in einem geschützten Archiv auf demselben Server ab.</p>
+        <p>Der Agent prüft das Ablaufdatum und bekannte Konfigurationsverweise auf dem Zielserver. Archivieren entfernt das Zertifikat aus der aktiven Ablage und behält eine Kopie.</p>
+        <label id="cert-cleanup-confirmation-label" class="form-label" hidden>
+            Zum endgültigen Löschen den Zertifikatsnamen eingeben
+            <code class="d-block" id="cert-cleanup-required-name"></code>
+            <input id="cert-cleanup-confirmation" class="form-control mt-1" autocomplete="off" spellcheck="false">
+        </label>
         <div class="d-flex flex-wrap gap-2 justify-content-end">
-            <button type="submit" class="btn btn-outline-secondary" value="cancel" autofocus>Abbrechen</button>
-            <button type="submit" class="btn btn-danger" value="archive">Archivieren</button>
+            <button type="submit" class="btn btn-outline-secondary" value="cancel" autofocus>Schließen</button>
+            <button type="submit" class="btn btn-outline-secondary" value="check" hidden>Auf Server prüfen</button>
+            <button type="submit" class="btn btn-outline-secondary" value="archive" hidden>Archivieren</button>
+            <button type="submit" class="btn btn-danger" value="delete" hidden disabled>Endgültig löschen</button>
         </div>
     </form>
 </dialog>
