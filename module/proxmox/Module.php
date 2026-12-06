@@ -1,4 +1,6 @@
 <?php
+if (PHP_SAPI !== 'cli' && (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__ || (get_included_files()[0] ?? null) === __FILE__)) { http_response_code(404); exit; }
+
 /**
  * Proxmox Module
  * Verwaltung von virtuellen Maschinen
@@ -8,6 +10,7 @@ require_once dirname(dirname(__FILE__)) . '/ModuleBase.php';
 class ProxmoxModule extends ModuleBase {
     
     public function getContent() {
+        ResourceAccess::requireLegacyModule($this->module_key);
         $translations = $this->tMultiple([
             'module_title', 'server_list', 'create_vm', 'vm_management', 'server_details',
             'vm_id', 'node', 'status', 'memory_mb', 'cpu_cores_count', 'uptime',
@@ -16,18 +19,12 @@ class ProxmoxModule extends ModuleBase {
             'error_creating_vm', 'error_updating_vm', 'error_deleting_vm'
         ]);
         
-        $template_path = __DIR__ . '/templates/main.php';
+        return $this->render('main', ['translations' => $translations]);
         
-        if (file_exists($template_path)) {
-            $template_data = ['translations' => $translations];
-            extract($template_data);
-            include $template_path;
-        } else {
-            echo "Template not found: main.php";
-        }
     }
     
     public function handleAjaxRequest($action, $data) {
+        ResourceAccess::requireLegacyModule($this->module_key);
         switch ($action) {
             case 'create_vm':
                 return $this->createVM($data);
@@ -78,7 +75,7 @@ class ProxmoxModule extends ModuleBase {
         try {
             // Debug: Zeige alle übergebenen Daten
             $debugInfo = [
-                'raw_data' => $data,
+                'raw_data' => HttpSecurity::redact($data),
                 'required_fields_check' => [],
                 'vm_params' => [],
                 'api_call_info' => []
@@ -141,7 +138,7 @@ class ProxmoxModule extends ModuleBase {
                 }
             }
             
-            $debugInfo['vm_params'] = $vmParams;
+            $debugInfo['vm_params'] = HttpSecurity::redact($vmParams);
             $debugInfo['api_call_info'] = [
                 'method' => 'POST',
                 'url' => '/nodes/' . $data['node'] . '/qemu',
@@ -329,48 +326,14 @@ class ProxmoxModule extends ModuleBase {
     
     private function getVMs($data = []) {
         try {
-            $serviceManager = new ServiceManager();
-            
-            // Wenn ein Node spezifiziert ist, lade VMs von diesem Node
-            if (isset($data['node'])) {
-                $node = $data['node'];
-                
-                // Lade sowohl QEMU VMs als auch LXC Container
-                $qemuVMs = $serviceManager->ProxmoxAPI('get', '/nodes/' . $node . '/qemu');
-                $lxcContainers = $serviceManager->ProxmoxAPI('get', '/nodes/' . $node . '/lxc');
-                
-                $allVMs = [];
-                
-                // Verarbeite QEMU VMs
-                if (isset($qemuVMs['data']) && is_array($qemuVMs['data'])) {
-                    foreach ($qemuVMs['data'] as $vm) {
-                        $vm['type'] = 'qemu';
-                        $vm['node'] = $node;
-                        $allVMs[] = $vm;
-                    }
-                }
-                
-                // Verarbeite LXC Container
-                if (isset($lxcContainers['data']) && is_array($lxcContainers['data'])) {
-                    foreach ($lxcContainers['data'] as $container) {
-                        $container['type'] = 'lxc';
-                        $container['node'] = $node;
-                        $allVMs[] = $container;
-                    }
-                }
-                
-                return ['success' => true, 'data' => $allVMs];
-            } else {
-                // Lade alle VMs vom Cluster
-                $vms = $serviceManager->ProxmoxAPI('get', '/cluster/resources?type=vm');
-                return ['success' => true, 'data' => $vms];
-            }
-        } catch (Exception $e) {
-            error_log('Error getting VMs: ' . $e->getMessage());
-            return ['success' => false, 'error' => 'Fehler beim Laden der VMs: ' . $e->getMessage()];
+            $node = is_string($data['node'] ?? null) && $data['node'] !== '' ? $data['node'] : null;
+            return ['success' => true, 'data' => (new ServiceManager())->getProxmoxGuests($node)];
+        } catch (Throwable $error) {
+            error_log('Proxmox guest list failed: ' . get_class($error));
+            return ['success' => false, 'error' => 'Proxmox-Inventar konnte nicht abgerufen werden.'];
         }
     }
-    
+
     private function getVMDetails($data) {
         if (!isset($data['node']) || !isset($data['vmid'])) {
             return ['success' => false, 'error' => 'Node and VMID parameters are required'];

@@ -1,9 +1,0 @@
-{
-    "name": "DNS Modul",
-    "author": "Teris",
-    "version": "1.0.0",
-    "description": "DNS-Verwaltung und Zonenverwaltung",
-    "min_php": "8.0",
-    "dependencies": [],
-    "icon": "🌐"
-}

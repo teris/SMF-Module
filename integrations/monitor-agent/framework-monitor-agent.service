@@ -1,0 +1,26 @@
+[Unit]
+Description=Server Management Framework Monitoring Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=framework-monitor-agent
+Group=framework-monitor-agent
+ExecStartPre=/usr/bin/python3 /opt/framework-monitor-agent/agent.py --config /etc/framework-monitor-agent/config.json --validate
+ExecStart=/usr/bin/python3 /opt/framework-monitor-agent/agent.py --config /etc/framework-monitor-agent/config.json
+RuntimeDirectory=framework-monitor-agent
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Nice=10
+CPUWeight=10
+TasksMax=32
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,9 +1,0 @@
-{
-    "name": "ISPConfig Modul",
-    "author": "Teris",
-    "version": "1.0.0",
-    "description": "ISPConfig Server-Integration",
-    "min_php": "8.0",
-    "dependencies": [],
-    "icon": "🖥️"
-}

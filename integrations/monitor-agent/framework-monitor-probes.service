@@ -1,0 +1,22 @@
+[Unit]
+Description=Read-only inventory for the Framework Monitoring Agent
+PartOf=framework-monitor-agent.service
+
+[Service]
+Type=oneshot
+User=root
+Group=framework-monitor-agent
+ExecStart=/usr/bin/python3 /opt/framework-monitor-agent/host_probes.py
+RuntimeDirectory=framework-monitor-probes
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/etc/letsencrypt -/root/.acme.sh -/usr/local/ispconfig/.acme.sh
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+Nice=10
+CPUWeight=10
+TimeoutStartSec=60
+UMask=0027

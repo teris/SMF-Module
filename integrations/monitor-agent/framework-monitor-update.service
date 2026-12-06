@@ -1,0 +1,17 @@
+[Unit]
+Description=Apply a signed Framework Monitoring Agent update
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=framework-monitor-agent
+ExecStart=/usr/bin/python3 /opt/framework-monitor-agent/upgrade.py
+RuntimeDirectory=framework-monitor-update
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+TimeoutStartSec=180
+UMask=0027
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin

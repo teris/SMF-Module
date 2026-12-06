@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh Framework Docker and job inventory
+PartOf=framework-monitor-agent.service
+After=framework-monitor-agent.service
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=framework-monitor-agent.service
